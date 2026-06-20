@@ -1,0 +1,9 @@
+add_executable(${PROJECT_NAME}
+    main.cpp
+    mainwindow.cpp
+    store.cpp
+    mainwindow.ui
+    logindialog.cpp
+    registerdialog.cpp
+    orderdialog.cpp
+)

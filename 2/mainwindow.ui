@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>800</width>
+    <height>600</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>无人机配送管理系统</string>
+  </property>
+  <widget class="QWidget" name="centralwidget">
+   <layout class="QVBoxLayout" name="verticalLayout">
+    <item>
+     <widget class="QTabWidget" name="tabWidget">
+      <!-- 无人机管理标签页 -->
+      <widget class="QWidget" name="tab_drone">
+       <attribute name="title">
+        <string>无人机管理</string>
+       </attribute>
+       <layout class="QVBoxLayout" name="verticalLayout_drone">
+        <item>
+         <widget class="QListWidget" name="droneListWidget"/>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="horizontalLayout_drone">
+          <item>
+           <widget class="QPushButton" name="refreshButton">
+            <property name="text">
+             <string>刷新无人机状态</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="addDroneButton">
+            <property name="text">
+             <string>添加无人机</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QTextEdit" name="logTextEdit"/>
+        </item>
+       </layout>
+      </widget>
+
+      <!-- 订单管理标签页 -->
+      <widget class="QWidget" name="tab_order">
+       <attribute name="title">
+        <string>我的订单</string>
+       </attribute>
+       <layout class="QVBoxLayout" name="verticalLayout_order">
+        <item>
+         <layout class="QHBoxLayout" name="horizontalLayout_order_buttons">
+          <item>
+           <widget class="QPushButton" name="createOrderButton">
+            <property name="text">
+             <string>创建订单</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="cancelOrderButton">
+            <property name="text">
+             <string>取消选中订单</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="horizontalSpacer_order">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>40</width>
+              <height>20</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QTableWidget" name="orderTable">
+          <property name="columnCount">
+           <number>4</number>
+          </property>
+          <attribute name="horizontalHeaderLabels">
+           <string>订单ID;状态;无人机ID;预计送达</string>
+          </attribute>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+
+      <!-- 管理标签页（管理员专用） -->
+      <widget class="QWidget" name="tab_management">
+       <attribute name="title">
+        <string>系统管理</string>
+       </attribute>
+       <layout class="QVBoxLayout" name="verticalLayout_management">
+        <item>
+         <widget class="QLabel" name="statsLabel">
+          <property name="text">
+           <string>统计数据</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QGroupBox" name="groupBox_abnormal">
+          <property name="title">
+           <string>异常订单（已取消）</string>
+          </property>
+          <layout class="QVBoxLayout" name="verticalLayout_abnormal">
+           <item>
+            <widget class="QTableWidget" name="abnormalOrderTable">
+             <property name="columnCount">
+              <number>3</number>
+             </property>
+             <attribute name="horizontalHeaderLabels">
+              <string>订单ID;顾客ID;状态</string>
+             </attribute>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <widget class="QGroupBox" name="groupBox_violation">
+          <property name="title">
+           <string>违规记录</string>
+          </property>
+          <layout class="QVBoxLayout" name="verticalLayout_violation">
+           <item>
+            <widget class="QTableWidget" name="violationTable">
+             <property name="columnCount">
+              <number>4</number>
+             </property>
+             <attribute name="horizontalHeaderLabels">
+              <string>用户ID;订单ID;取消时间;赔偿金额</string>
+             </attribute>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <widget class="QGroupBox" name="groupBox_user">
+          <property name="title">
+           <string>用户管理（解冻）</string>
+          </property>
+          <layout class="QVBoxLayout" name="verticalLayout_user">
+           <item>
+            <widget class="QTableWidget" name="userTable">
+             <property name="columnCount">
+              <number>3</number>
+             </property>
+             <attribute name="horizontalHeaderLabels">
+              <string>用户ID;姓名;冻结状态</string>
+             </attribute>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="unfreezeButton">
+             <property name="text">
+              <string>解冻选中用户</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
