@@ -1,0 +1,70 @@
+void executeCB(const std::shared_ptr<GoalHandlePosTraj> goal_handle)
+{
+    // 获取目标
+    auto goal = goal_handle->get_goal();
+
+    // 生成轨迹
+    auto trajectory = generate_trajectory(goal->x, goal->y, goal->z);
+
+    // 1Hz
+    rclcpp::Rate loop_rate(1);
+
+    // 遍历所有轨迹点
+    for (auto &point : trajectory)
+    {
+        // 是否收到取消请求
+        if (goal_handle->is_canceling())
+        {
+            goal_handle->canceled(action_result_);
+            RCLCPP_INFO(this->get_logger(), "Goal canceled");
+            return;
+        }
+
+        // 构造IK请求
+        ikin_request->x = point[0];
+        ikin_request->y = point[1];
+        ikin_request->z = point[2];
+
+        // 调用IK服务
+        auto future = ikin_client_->async_send_request(ikin_request);
+
+        // 等待返回
+        if (future.wait_for(std::chrono::seconds(1))
+            != std::future_status::ready)
+        {
+            RCLCPP_ERROR(this->get_logger(), "IK service timeout");
+            goal_handle->abort(action_result_);
+            return;
+        }
+
+        auto response = future.get();
+
+        // 检查返回是否有效
+        if (!response)
+        {
+            RCLCPP_ERROR(this->get_logger(), "Invalid IK response");
+            goal_handle->abort(action_result_);
+            return;
+        }
+
+        // ---------- 发布Feedback ----------
+        // 根据你的Ikin.srv修改下面三行
+
+        action_feedback_->x = point[0];
+        action_feedback_->y = point[1];
+        action_feedback_->z = point[2];
+
+        goal_handle->publish_feedback(action_feedback_);
+
+        loop_rate.sleep();
+    }
+
+    // ---------- Result ----------
+    action_result_->x = goal->x;
+    action_result_->y = goal->y;
+    action_result_->z = goal->z;
+
+    goal_handle->succeed(action_result_);
+
+    RCLCPP_INFO(this->get_logger(), "Trajectory finished");
+}
