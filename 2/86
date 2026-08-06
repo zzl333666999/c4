@@ -1,0 +1,183 @@
+#include <functional>
+#include <memory>
+#include <thread>
+#include <cstdlib>
+#include <rclcpp/rclcpp.hpp>
+#include <rclcpp_action/rclcpp_action.hpp>
+#include <rclcpp/callback_group.hpp>
+#include <rclcpp_components/register_node_macro.hpp>
+#include "sensor_msgs/msg/joint_state.hpp"
+
+
+// Import the communication message headers and enable DLL nodes
+// Add your code here
+
+using namespace std::placeholders;
+class TrajectoryPlanServer : public rclcpp::Node {-
+    public:
+        using PosTraj = delta_robot_serial::action::PosTraj;
+        using GoalHandlePosTraj = rclcpp_action::ServerGoalHandle<PosTraj>;
+        explicit TrajectoryPlanServer(const rclcpp::NodeOptions & options = rclcpp::NodeOptions()):Node("trajectory_plan_server",options) {
+            //initialize action server
+            this->action_server_ = rclcpp_action::create_server<PosTraj>(
+                this,
+                "trajectory_plan",
+                std::bind(&TrajectoryPlanServer::handle_goal, this, _1, _2),
+                std::bind(&TrajectoryPlanServer::handle_cancel, this, _1),
+                std::bind(&TrajectoryPlanServer::handle_accepted, this, _1));
+
+            action_feedback_ = std::make_shared<PosTraj::Feedback>();
+            action_result_ = std::make_shared<PosTraj::Result>();
+
+            RCLCPP_INFO(this->get_logger(),"trajectory plan server started!");
+
+            // initialize ikin client
+            ikin_client_ = this->create_client<delta_robot_serial::srv::Ikin>("ikin_server");
+            ikin_request=std::make_shared<delta_robot_serial::srv::Ikin::Request>();
+
+            // initialize joint_state's subscriber
+            cbgroup_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+            so.callback_group=cbgroup_;
+            joint_sub_ = this->create_subscription<sensor_msgs::msg::JointState>("joint_states", 1,
+                                          std::bind(&TrajectoryPlanServer::jointCB,this,_1), so);
+            executor.add_callback_group(cbgroup_,this->get_node_base_interface());
+
+        }
+    private:
+        // action server
+        rclcpp_action::Server<PosTraj>::SharedPtr action_server_;
+        std::string action_name_;
+        PosTraj::Feedback::SharedPtr action_feedback_;
+        PosTraj::Result::SharedPtr action_result_;
+
+        // Ikin service client
+        rclcpp::Client<delta_robot_serial::srv::Ikin>::SharedPtr ikin_client_;
+        delta_robot_serial::srv::Ikin::Request::SharedPtr ikin_request;
+
+        // joint_state's subscriber
+        rclcpp::CallbackGroup::SharedPtr cbgroup_;
+        rclcpp::SubscriptionOptions so;
+        rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_sub_;
+        rclcpp::executors::SingleThreadedExecutor executor;
+        double state_x;
+        double state_y;
+        double state_z;
+
+        rclcpp_action::GoalResponse handle_goal(const rclcpp_action::GoalUUID & uuid,
+                                                std::shared_ptr<const PosTraj::Goal> goal) {
+            RCLCPP_INFO_STREAM(this->get_logger(), "Received goal request with position"<< goal->x << goal->y << goal->z);
+            (void)uuid;
+            return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
+        }
+
+        rclcpp_action::CancelResponse handle_cancel(const std::shared_ptr<GoalHandlePosTraj> goal_handle) {
+            RCLCPP_INFO(this->get_logger(), "Received request to cancel goal");
+            (void)goal_handle;
+            return rclcpp_action::CancelResponse::ACCEPT;
+        }
+
+        void handle_accepted(const std::shared_ptr<GoalHandlePosTraj> goal_handle) {
+            using namespace std::placeholders;
+            // this needs to return quickly to avoid blocking the executor, so spin up a new thread
+            std::thread{std::bind(&TrajectoryPlanServer::executeCB, this, _1), goal_handle}.detach();
+        }
+
+        void executeCB(const std::shared_ptr<GoalHandlePosTraj> goal_handle) {
+           
+    // 获取目标
+    auto goal = goal_handle->get_goal();
+
+    // 生成轨迹
+    auto trajectory = generate_trajectory(goal->x, goal->y, goal->z);
+
+    // 1Hz
+    rclcpp::Rate loop_rate(1);
+
+    // 遍历所有轨迹点
+    for (auto &point : trajectory)
+    {
+        // 是否收到取消请求
+        if (goal_handle->is_canceling())
+        {
+            goal_handle->canceled(action_result_);
+            RCLCPP_INFO(this->get_logger(), "Goal canceled");
+            return;
+        }
+
+        // 构造IK请求
+        ikin_request->x = point[0];
+        ikin_request->y = point[1];
+        ikin_request->z = point[2];
+
+        // 调用IK服务
+        auto future = ikin_client_->async_send_request(ikin_request);
+
+        // 等待返回
+        if (future.wait_for(std::chrono::seconds(1)) != std::future_status::ready)
+        {
+            RCLCPP_ERROR(this->get_logger(), "IK service timeout");
+            goal_handle->abort(action_result_);
+            return;
+        }
+
+        auto response = future.get();
+
+        // 检查返回是否有效
+        if (!response)
+        {
+            RCLCPP_ERROR(this->get_logger(), "Invalid IK response");
+            goal_handle->abort(action_result_);
+            return;
+        }
+
+        // ---------- 发布Feedback ----------
+        // 根据你的Ikin.srv修改下面三行
+
+        action_feedback_->phi_11 = response->phi_11;
+        action_feedback_->phi_12 = response->phi_12;
+        action_feedback_->phi_13 = response->phi_13;
+
+        goal_handle->publish_feedback(action_feedback_);
+
+        loop_rate.sleep();
+    }
+
+    // ---------- Result ----------
+    action_result_->phi_11 = response->phi_11;
+    action_result_->phi_12 = response->phi_12;
+    action_result_->phi_13 = response->phi_13;
+
+    goal_handle->succeed(action_result_);
+
+    RCLCPP_INFO(this->get_logger(), "Trajectory finished");
+}// Add your code here
+        }
+
+        std::vector<std::vector<double>> generate_trajectory(double end_x, double end_y, double end_z) {
+            executor.spin_once();// call the callback group in the executor once
+            std::this_thread::sleep_for(std::chrono::seconds{1});
+            std::vector<std::vector<double>> trajectory;
+            std::vector<double> point;
+            double increment_x=(end_x-state_x)/10.0;
+            double increment_y=(end_y-state_y)/10.0;
+            double increment_z=(end_z-state_z)/10.0;
+
+            for(int i=0;i<10;i++) {
+                point.push_back(state_x+(i+1)*increment_x);
+                point.push_back(state_y+(i+1)*increment_y);
+                point.push_back(state_z+(i+1)*increment_z);
+                trajectory.push_back(point);//generate a series of points as trajectory
+                point.clear();
+            }
+            return trajectory;
+        }
+
+        void jointCB(const sensor_msgs::msg::JointState &msg ) {
+            state_x = 1000*msg.position.at(0);//read x,y,z into state
+            state_y = 1000*msg.position.at(1);
+            state_z = 1000*msg.position.at(2);
+        }
+;
+
+// Add your code here
+RCLCPP_COMPONENTS_REGISTER_NODE(TrajectoryPlanServer)
